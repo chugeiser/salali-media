@@ -1,0 +1,70 @@
+name: mediabot
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "5m", max-file: "3"}
+services:
+  bot:
+    networks: [storage, extraction, delivery]
+    <<: *common
+    build: .
+    init: true
+    stop_grace_period: 90s
+    mem_limit: 640m
+    pids_limit: 100
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:?set BOT_TOKEN}
+      ADMINS: ${ADMINS:?set ADMINS}
+      DATABASE_URL: sqlite+aiosqlite:////data/bot.db
+      WORK_DIR: /data/work
+      COBALT_URL: http://cobalt:9000
+      REDIS_URL: redis://redis:6379/0
+      BOT_API: http://telegram:8081
+    volumes: [data:/data]
+    depends_on:
+      redis: {condition: service_healthy}
+      cobalt: {condition: service_started}
+      telegram: {condition: service_started}
+  redis:
+    networks: [storage]
+    <<: *common
+    image: redis:7-alpine
+    mem_limit: 112m
+    command: ["redis-server","--maxmemory","64mb","--maxmemory-policy","noeviction","--save","","--appendonly","no"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  cobalt:
+    networks: [extraction]
+    <<: *common
+    image: ghcr.io/imputnet/cobalt:11
+    init: true
+    read_only: true
+    mem_limit: 420m
+    environment:
+      API_URL: http://cobalt:9000/
+      API_INSTANCE_COUNT: "1"
+      NODE_OPTIONS: --max-old-space-size=220
+  telegram:
+    networks: [delivery]
+    <<: *common
+    image: aiogram/telegram-bot-api:latest
+    mem_limit: 340m
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:?set TELEGRAM_API_ID}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:?set TELEGRAM_API_HASH}
+      TELEGRAM_LOCAL: "1"
+    volumes: [telegram:/var/lib/telegram-bot-api]
+networks:
+  storage:
+    internal: true
+  extraction: {}
+  delivery: {}
+volumes:
+  data:
+  telegram:

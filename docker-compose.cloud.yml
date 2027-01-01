@@ -1,0 +1,75 @@
+name: mediabot
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "5m", max-file: "3"}
+services:
+  bot:
+    networks: [storage, extraction]
+    <<: *common
+    build: .
+    init: true
+    stop_grace_period: 90s
+    mem_limit: 1024m
+    pids_limit: 100
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:?set BOT_TOKEN}
+      ADMINS: "${ADMINS:-}"
+      DATABASE_URL: postgresql+asyncpg://bot:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres/bot
+      WORK_DIR: /data/work
+      COBALT_URL: http://cobalt:9000
+      REDIS_URL: redis://redis:6379/0
+      BOT_API: https://api.telegram.org
+    volumes: [data:/data]
+    depends_on:
+      redis: {condition: service_healthy}
+      cobalt: {condition: service_started}
+      postgres: {condition: service_healthy}
+  postgres:
+    networks: [storage]
+    <<: *common
+    image: postgres:16-alpine
+    mem_limit: 240m
+    command: ["postgres","-c","shared_buffers=32MB","-c","work_mem=2MB","-c","max_connections=25"]
+    environment:
+      POSTGRES_DB: bot
+      POSTGRES_USER: bot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U bot -d bot"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  redis:
+    networks: [storage]
+    <<: *common
+    image: redis:7-alpine
+    mem_limit: 112m
+    command: ["redis-server","--maxmemory","64mb","--maxmemory-policy","noeviction","--save","","--appendonly","no"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  cobalt:
+    networks: [extraction]
+    <<: *common
+    image: ghcr.io/imputnet/cobalt:11
+    init: true
+    read_only: true
+    mem_limit: 420m
+    environment:
+      API_URL: http://cobalt:9000/
+      API_INSTANCE_COUNT: "1"
+      NODE_OPTIONS: --max-old-space-size=220
+networks:
+  storage:
+    internal: true
+  extraction: {}
+volumes:
+  data:
+  pg:

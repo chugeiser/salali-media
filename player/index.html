@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Salali • Player</title>
+<style>
+*{box-sizing:border-box}body{background:#10141c;color:#f5f7fb;max-width:490px;margin:auto;padding:24px 18px;font:16px system-ui}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}header{font-weight:750;letter-spacing:2px;color:#90f4c8}
+#art{margin:24px auto;width:55%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#111 3%,#93ffd3 4% 23%,transparent 24%),repeating-radial-gradient(circle,#fff1 0 1px,transparent 2px 6px),conic-gradient(#292d40,#63647b,#171826,#545968,#292d40);box-shadow:0 12px 40px #0006}
+h2{text-align:center;font-size:20px;overflow-wrap:anywhere}button,label{cursor:pointer;border:none;background:#242c3a;color:inherit;padding:12px 16px;font:inherit;border-radius:16px}label{background:#90f4c8;color:#10141c;font-weight:650}audio{width:100%;margin-bottom:20px}p{color:#b4bdce;font-size:14px;text-align:center}section button{width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:6px}button[aria-current=true]{color:#90f4c8;background:#1d3735}
+</style>
+<header>SALALI / AUDIO <button id="lang">EN</button></header>
+<div id="art"></div><h2 id="titleText"></h2><audio controls id="audio"></audio>
+<nav><button id="prev">⏮</button><label for="files" id="pick"></label><input id="files" type="file" accept="audio/*" multiple hidden><button id="next">⏭</button></nav>
+<p id="hint" role="status"></p><section id="list"></section>
+<script>
+const $=id=>document.getElementById(id),a=$('audio');
+let en=location.search==='?en',tracks=[],i=0,url;
+function draw(){
+ $('lang').textContent=en?'RU':'EN';
+ $('pick').textContent=en?'Choose audio':'Выбрать аудио';
+ $('hint').textContent=en?'Local playback only. Files stay on this device.':'Файлы проигрываются только на этом устройстве.';
+ $('titleText').textContent=tracks[i]?.name||(en?'Your playlist':'Твой плейлист');
+ $('prev').disabled=$('next').disabled=!tracks.length;
+ $('list').replaceChildren(...tracks.map((t,n)=>{let b=document.createElement('button');b.textContent=(n+1)+'. '+t.name;b.setAttribute('aria-current',n===i);b.onclick=()=>play(n);return b}))
+}
+function play(n){
+ if(!tracks.length)return;
+ i=(n+tracks.length)%tracks.length;
+ if(url)URL.revokeObjectURL(url);
+ a.src=url=URL.createObjectURL(tracks[i]);draw();
+ a.play().catch(()=>{$('hint').textContent=en?'Press play or choose another format.':'Нажми ▶ или выбери другой формат.'})
+}
+$('lang').onclick=()=>{en=!en;draw()};
+$('files').onchange=e=>{if(e.target.files.length){tracks=Array.from(e.target.files);play(0);e.target.value=''}};
+$('prev').onclick=()=>play(i-1);$('next').onclick=()=>play(i+1);
+a.onended=()=>{if(i+1<tracks.length)play(i+1)};draw()
+</script></html>
